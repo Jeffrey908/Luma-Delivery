@@ -6,10 +6,3 @@ NativeFormatImporter:
   userData: 
   assetBundleName: 
   assetBundleVariant: 
-AssetOrigin:
-  serializedVersion: 1
-  productId: 35559
-  packageName: CloudsToy
-  packageVersion: v2.2.5.1
-  assetPath: Assets/CloudsToy/Materials/SkyBoxes/SkyBox_Night_Mat.mat
-  uploadId: 757993

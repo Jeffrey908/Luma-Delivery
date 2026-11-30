@@ -6,6 +6,9 @@ public class InteraccionLuma : MonoBehaviour
     [Header("DETECCION")]
     public float radioDeteccion = 2f;
 
+    [Header("GESTION DE MISIONES")]
+    public GestorMisiones gestorMisiones;
+
     [Header("INTERFAZ")]
     public InterfazPedidos interfaz;
     public UIInventario inventario;
@@ -17,9 +20,13 @@ public class InteraccionLuma : MonoBehaviour
     private PuntoEntrega ultimoPuntoDetectado;
 
     private bool tienePaquete;
+    private bool estadoInventarioInicializado;
+    private bool ultimoEstadoInventario;
 
-    void Update()
+    private void Update()
     {
+        SincronizarInventario();
+
         DetectarObjetos();
 
         if (Input.GetKeyDown(KeyCode.E))
@@ -35,172 +42,194 @@ public class InteraccionLuma : MonoBehaviour
         }
     }
 
-    // ==========================================
-    // DETECCION DE OBJETOS CERCANOS
-    // ==========================================
+    private void SincronizarInventario()
+    {
+        if (gestorMisiones == null)
+            return;
 
-    void DetectarObjetos()
+        bool estadoActual = gestorMisiones.PedidoRecogido;
+
+        tienePaquete = estadoActual;
+
+        if (!estadoInventarioInicializado ||
+            estadoActual != ultimoEstadoInventario)
+        {
+            if (inventario != null)
+                inventario.ActualizarInventario(estadoActual ? 1 : 0);
+
+            ultimoEstadoInventario = estadoActual;
+            estadoInventarioInicializado = true;
+
+            Debug.Log(
+                estadoActual
+                    ? "Inventario sincronizado: paquete x1."
+                    : "Inventario sincronizado: paquete x0."
+            );
+        }
+    }
+
+    private void DetectarObjetos()
     {
         paqueteCercano = null;
         puntoEntregaCercano = null;
 
-        Collider[] objetosCercanos = Physics.OverlapSphere(
-            transform.position,
-            radioDeteccion,
-            ~0,
-            QueryTriggerInteraction.Collide
-        );
-
-        float distanciaMinima = float.MaxValue;
-
-        foreach (Collider objeto in objetosCercanos)
+        if (gestorMisiones == null ||
+            !gestorMisiones.MisionActiva)
         {
-            Vector3 puntoMasCercano =
-                objeto.ClosestPoint(transform.position);
+            ActualizarIndicadores();
+            return;
+        }
 
-            float distancia = Vector3.Distance(
+        if (!tienePaquete)
+        {
+            Collider[] objetosCercanos = Physics.OverlapSphere(
                 transform.position,
-                puntoMasCercano
+                radioDeteccion,
+                ~0,
+                QueryTriggerInteraction.Collide
             );
 
-            if (!tienePaquete)
+            float distanciaMinima = float.MaxValue;
+
+            foreach (Collider objeto in objetosCercanos)
             {
                 Paquete paquete =
                     objeto.GetComponentInParent<Paquete>();
 
-                if (paquete != null &&
-                    !paquete.EstaRecogido &&
-                    distancia < distanciaMinima)
+                if (paquete == null ||
+                    !gestorMisiones.EsPaqueteActual(paquete))
+                {
+                    continue;
+                }
+
+                Vector3 puntoMasCercano =
+                    objeto.ClosestPoint(transform.position);
+
+                float distancia = Vector3.Distance(
+                    transform.position,
+                    puntoMasCercano
+                );
+
+                if (distancia < distanciaMinima)
                 {
                     distanciaMinima = distancia;
                     paqueteCercano = paquete;
                 }
             }
-            else
-            {
-                PuntoEntrega punto =
-                    objeto.GetComponentInParent<PuntoEntrega>();
-
-                if (punto != null &&
-                    !punto.EntregaCompletada &&
-                    distancia < distanciaMinima)
-                {
-                    distanciaMinima = distancia;
-                    puntoEntregaCercano = punto;
-                }
-            }
         }
-
-        // Actualizar interfaz cuando cambia el objetivo.
-        if (paqueteCercano != ultimoPaqueteDetectado ||
-            puntoEntregaCercano != ultimoPuntoDetectado)
+        else
         {
-            if (interfaz != null)
+            PuntoEntrega destino = gestorMisiones.DestinoActual;
+
+            if (destino != null)
             {
-                interfaz.OcultarIndicadores();
+                float distancia = Vector3.Distance(
+                    transform.position,
+                    destino.transform.position
+                );
 
-                if (paqueteCercano != null)
-                {
-                    interfaz.MostrarIndicadorRecogida(
-                        paqueteCercano.transform
-                    );
-
-                    Debug.Log("Pulsa E para recoger el paquete.");
-                }
-                else if (puntoEntregaCercano != null)
-                {
-                    interfaz.MostrarIndicadorEntrega(
-                        puntoEntregaCercano.transform
-                    );
-
-                    Debug.Log("Pulsa E para entregar el paquete.");
-                }
+                if (distancia <= radioDeteccion)
+                    puntoEntregaCercano = destino;
             }
-
-            ultimoPaqueteDetectado = paqueteCercano;
-            ultimoPuntoDetectado = puntoEntregaCercano;
         }
+
+        ActualizarIndicadores();
     }
 
-    // ==========================================
-    // RECOGER PAQUETE
-    // ==========================================
-
-    void RecogerPaquete()
+    private void ActualizarIndicadores()
     {
-        if (paqueteCercano == null)
-            return;
-
-        paqueteCercano.Recoger();
-
-        tienePaquete = true;
-
-        // Actualizar inventario.
-        if (inventario != null)
+        if (paqueteCercano == ultimoPaqueteDetectado &&
+            puntoEntregaCercano == ultimoPuntoDetectado)
         {
-            inventario.ActualizarInventario(1);
+            return;
         }
 
         if (interfaz != null)
         {
             interfaz.OcultarIndicadores();
 
-            interfaz.MostrarNotificacion(
-                "PAQUETE RECOGIDO\nAñadido al inventario."
-            );
+            if (paqueteCercano != null)
+            {
+                interfaz.MostrarIndicadorRecogida(
+                    paqueteCercano.transform
+                );
+
+                Debug.Log("Pulsa E para recoger el paquete.");
+            }
+            else if (puntoEntregaCercano != null)
+            {
+                interfaz.MostrarIndicadorEntrega(
+                    puntoEntregaCercano.transform
+                );
+
+                Debug.Log("Pulsa E para entregar el paquete.");
+            }
         }
+
+        ultimoPaqueteDetectado = paqueteCercano;
+        ultimoPuntoDetectado = puntoEntregaCercano;
+    }
+
+    private void RecogerPaquete()
+    {
+        if (paqueteCercano == null ||
+            gestorMisiones == null)
+        {
+            return;
+        }
+
+        if (!gestorMisiones.RegistrarRecogida(paqueteCercano))
+            return;
+
+        tienePaquete = true;
+
+        if (inventario != null)
+            inventario.ActualizarInventario(1);
+
+        ultimoEstadoInventario = true;
+        estadoInventarioInicializado = true;
+
+        if (interfaz != null)
+            interfaz.OcultarIndicadores();
 
         Debug.Log("Luma ha recogido el paquete.");
 
         paqueteCercano = null;
-        ultimoPaqueteDetectado = null;
-
         puntoEntregaCercano = null;
+
+        ultimoPaqueteDetectado = null;
         ultimoPuntoDetectado = null;
     }
 
-    // ==========================================
-    // ENTREGAR PAQUETE
-    // ==========================================
-
-    void EntregarPaquete()
+    private void EntregarPaquete()
     {
-        if (puntoEntregaCercano == null || !tienePaquete)
+        if (gestorMisiones == null || !tienePaquete)
             return;
 
-        puntoEntregaCercano.CompletarEntrega();
+        if (!gestorMisiones.CompletarEntrega())
+            return;
 
         tienePaquete = false;
 
-        // Vaciar inventario.
         if (inventario != null)
-        {
             inventario.ActualizarInventario(0);
-        }
+
+        ultimoEstadoInventario = false;
+        estadoInventarioInicializado = true;
 
         if (interfaz != null)
-        {
             interfaz.OcultarIndicadores();
-
-            interfaz.MostrarNotificacion(
-                "ENTREGA COMPLETADA\nPaquete entregado correctamente."
-            );
-        }
 
         Debug.Log("Luma ha completado la entrega.");
 
-        puntoEntregaCercano = null;
-        ultimoPuntoDetectado = null;
-
         paqueteCercano = null;
+        puntoEntregaCercano = null;
+
         ultimoPaqueteDetectado = null;
+        ultimoPuntoDetectado = null;
     }
 
-    // ==========================================
-    // VISUALIZACION DEL RADIO DE DETECCION
-    // ==========================================
-
-    void OnDrawGizmosSelected()
+    private void OnDrawGizmosSelected()
     {
         Gizmos.color = Color.yellow;
 

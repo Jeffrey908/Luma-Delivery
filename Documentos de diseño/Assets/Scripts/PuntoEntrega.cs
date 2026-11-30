@@ -4,7 +4,7 @@ using UnityEngine;
 public class PuntoEntrega : MonoBehaviour
 {
     [Header("IDENTIFICACION")]
-    public string nombreDestino = "Destino 01";
+    public string nombreDestino = "Destino";
 
     private bool entregaCompletada;
 
@@ -20,5 +20,10 @@ public class PuntoEntrega : MonoBehaviour
         Debug.Log(
             "Entrega completada en: " + nombreDestino
         );
+    }
+
+    public void Restablecer()
+    {
+        entregaCompletada = false;
     }
 }

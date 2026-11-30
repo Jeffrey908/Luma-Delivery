@@ -21,14 +21,12 @@ public class Paquete : MonoBehaviour
 
         EstaRecogido = true;
 
-        // Desactivar las colisiones.
         foreach (Collider colision in colisiones)
         {
             if (colision != null)
                 colision.enabled = false;
         }
 
-        // Ocultar el modelo completo.
         foreach (Renderer renderizador in renderizadores)
         {
             if (renderizador != null)

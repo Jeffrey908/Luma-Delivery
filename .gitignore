@@ -1,17 +1,11 @@
-Documentos de diseño/.plastic/
-Documentos de diseño/.vs/
-Documentos de diseño/Library
-Documentos de diseño/Logs/
 Documentos de diseño/obj/
-Documentos de diseño/temp/
-Documentos de diseño/UserSettings/
 Documentos de diseño/.vsconfig
 Documentos de diseño/Assembly-CSharp-Editor.csproj
 Documentos de diseño/Assembly-CSharp.csproj
 Documentos de diseño/ignore.conf
-Library/
-Logs/
-obj/
-Packages/
-UserSettings/
-ProjectSettings/
+Documentos de diseño/Library/
+Documentos de diseño/Logs/
+Documentos de diseño/UserSettings/
+Documentos de diseño/.plastic/
+Documentos de diseño/.vs/
+Documentos de diseño/Temp/

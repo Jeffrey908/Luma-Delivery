@@ -13,10 +13,9 @@ public class ControladorMinimapa : MonoBehaviour
     public RectTransform marcadorRecogida;
     public RectTransform marcadorEntrega;
 
-    [Header("OBJETIVOS DEL JUEGO")]
+    [Header("REFERENCIAS DEL JUEGO")]
     public Transform jugador;
-    public Paquete paquete;
-    public PuntoEntrega puntoEntrega;
+    public GestorMisiones gestorMisiones;
 
     [Header("RUTA NAVMESH")]
     public LineRenderer lineaRuta;
@@ -26,6 +25,8 @@ public class ControladorMinimapa : MonoBehaviour
 
     private NavMeshPath camino;
     private float proximaActualizacion;
+
+    private Transform ultimoObjetivoRuta;
 
     private void Awake()
     {
@@ -40,62 +41,66 @@ public class ControladorMinimapa : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (paquete == null || puntoEntrega == null)
+        if (gestorMisiones == null ||
+            !gestorMisiones.MisionActiva)
+        {
+            OcultarMarcadores();
+            LimpiarRuta();
+            ultimoObjetivoRuta = null;
+            return;
+        }
+
+        bool paqueteRecogido = gestorMisiones.PedidoRecogido;
+
+        Paquete paqueteActual = gestorMisiones.PaqueteActual;
+        PuntoEntrega destinoActual = gestorMisiones.DestinoActual;
+
+        Transform objetivoRecogida =
+            paqueteActual != null ? paqueteActual.transform : null;
+
+        Transform objetivoEntrega =
+            destinoActual != null ? destinoActual.transform : null;
+
+        // Mostrar el marcador del paquete antes de recogerlo.
+        ActualizarMarcador(
+            marcadorRecogida,
+            !paqueteRecogido,
+            objetivoRecogida
+        );
+
+        // Mostrar el marcador del destino después de recogerlo.
+        ActualizarMarcador(
+            marcadorEntrega,
+            paqueteRecogido,
+            objetivoEntrega
+        );
+
+        // Determinar el objetivo actual de navegación.
+        Transform objetivoActual = paqueteRecogido
+            ? objetivoEntrega
+            : objetivoRecogida;
+
+        if (objetivoActual == null || jugador == null)
+        {
+            LimpiarRuta();
+            ultimoObjetivoRuta = null;
+            return;
+        }
+
+        if (lineaRuta == null)
             return;
 
-        bool paqueteRecogido = paquete.EstaRecogido;
-        bool entregaCompletada = puntoEntrega.EntregaCompletada;
+        // Recalcular inmediatamente cuando cambia el objetivo.
+        bool cambioObjetivo = objetivoActual != ultimoObjetivoRuta;
 
-        // ACTUALIZAR MARCADOR DE RECOGIDA
-        if (camaraMinimapa != null &&
-            areaMinimapa != null &&
-            marcadorRecogida != null)
+        if (cambioObjetivo || Time.time >= proximaActualizacion)
         {
-            ActualizarMarcador(
-                marcadorRecogida,
-                !paqueteRecogido && !entregaCompletada,
-                paquete.transform
-            );
-        }
+            proximaActualizacion =
+                Time.time + intervaloActualizacion;
 
-        // ACTUALIZAR MARCADOR DE ENTREGA
-        if (camaraMinimapa != null &&
-            areaMinimapa != null &&
-            marcadorEntrega != null)
-        {
-            ActualizarMarcador(
-                marcadorEntrega,
-                paqueteRecogido && !entregaCompletada,
-                puntoEntrega.transform
-            );
-        }
+            ultimoObjetivoRuta = objetivoActual;
 
-        // DETERMINAR OBJETIVO ACTUAL
-        Transform objetivoActual = null;
-
-        if (!entregaCompletada)
-        {
-            objetivoActual = paqueteRecogido
-                ? puntoEntrega.transform
-                : paquete.transform;
-        }
-
-        // ACTUALIZAR RUTA
-        if (lineaRuta != null)
-        {
-            if (objetivoActual == null || jugador == null)
-            {
-                lineaRuta.positionCount = 0;
-                return;
-            }
-
-            if (Time.time >= proximaActualizacion)
-            {
-                proximaActualizacion =
-                    Time.time + intervaloActualizacion;
-
-                CalcularRuta(objetivoActual);
-            }
+            CalcularRuta(objetivoActual);
         }
     }
 
@@ -108,7 +113,11 @@ public class ControladorMinimapa : MonoBehaviour
         bool mostrar,
         Transform objetivo)
     {
-        if (!mostrar || objetivo == null)
+        if (marcador == null)
+            return;
+
+        if (!mostrar || objetivo == null ||
+            camaraMinimapa == null || areaMinimapa == null)
         {
             marcador.gameObject.SetActive(false);
             return;
@@ -117,7 +126,13 @@ public class ControladorMinimapa : MonoBehaviour
         Vector3 posicionViewport =
             camaraMinimapa.WorldToViewportPoint(objetivo.position);
 
-        if (posicionViewport.z <= 0f)
+        // Ocultar si el objetivo está detrás de la cámara
+        // o fuera del área visible del minimapa.
+        if (posicionViewport.z <= 0f ||
+            posicionViewport.x < 0f ||
+            posicionViewport.x > 1f ||
+            posicionViewport.y < 0f ||
+            posicionViewport.y > 1f)
         {
             marcador.gameObject.SetActive(false);
             return;
@@ -145,7 +160,6 @@ public class ControladorMinimapa : MonoBehaviour
     {
         lineaRuta.positionCount = 0;
 
-        // Buscar la posición navegable de Luma.
         NavMeshHit inicio;
 
         bool inicioEncontrado = NavMesh.SamplePosition(
@@ -164,7 +178,6 @@ public class ControladorMinimapa : MonoBehaviour
             return;
         }
 
-        // Buscar la posición navegable del objetivo.
         NavMeshHit destino;
 
         bool destinoEncontrado = NavMesh.SamplePosition(
@@ -183,7 +196,6 @@ public class ControladorMinimapa : MonoBehaviour
             return;
         }
 
-        // Calcular el camino entre ambos puntos.
         bool rutaCalculada = NavMesh.CalculatePath(
             inicio.position,
             destino.position,
@@ -206,16 +218,33 @@ public class ControladorMinimapa : MonoBehaviour
         if (esquinas.Length < 2)
             return;
 
-        // Dibujar la ruta sobre el suelo.
         lineaRuta.positionCount = esquinas.Length;
 
         for (int i = 0; i < esquinas.Length; i++)
         {
             Vector3 posicion = esquinas[i];
-
             posicion.y += alturaRuta;
 
             lineaRuta.SetPosition(i, posicion);
         }
+    }
+
+    // ==========================================
+    // LIMPIAR ELEMENTOS DEL MINIMAPA
+    // ==========================================
+
+    private void OcultarMarcadores()
+    {
+        if (marcadorRecogida != null)
+            marcadorRecogida.gameObject.SetActive(false);
+
+        if (marcadorEntrega != null)
+            marcadorEntrega.gameObject.SetActive(false);
+    }
+
+    private void LimpiarRuta()
+    {
+        if (lineaRuta != null)
+            lineaRuta.positionCount = 0;
     }
 }
