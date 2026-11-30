@@ -29,6 +29,10 @@ public class ControladorMenu : MonoBehaviour
     {
         SistemaGuardado.EliminarPartida();
 
+        // Indicar que se inicia una nueva partida
+        PlayerPrefs.SetInt("LumaDelivery_NuevaPartida", 1);
+        PlayerPrefs.Save();
+
         SceneManager.LoadScene(nombreEscenaJuego);
     }
 

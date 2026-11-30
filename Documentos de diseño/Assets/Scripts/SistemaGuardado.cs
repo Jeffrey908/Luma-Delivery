@@ -113,7 +113,7 @@ public class SistemaGuardado : MonoBehaviour
         datos.rotacionJugador = jugador.rotation;
         datos.existePartida = true;
 
-        GuardarPartida(datos);
+        EliminarPartida();
     }
 
     public static bool ExistePartida()
