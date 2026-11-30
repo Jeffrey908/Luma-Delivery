@@ -9,3 +9,9 @@ Documentos de diseño/.vsconfig
 Documentos de diseño/Assembly-CSharp-Editor.csproj
 Documentos de diseño/Assembly-CSharp.csproj
 Documentos de diseño/ignore.conf
+Library/
+Logs/
+obj/
+Packages/
+UserSettings/
+ProjectSettings/
